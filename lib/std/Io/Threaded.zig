@@ -8729,6 +8729,8 @@ fn processExecutablePath(userdata: ?*anyopaque, out_buffer: []u8) process.Execut
                     // as-is, and command names as the first matching executable found in PATH
                     const argv0 = std.mem.span(t.argv0.value orelse return error.OperationUnsupported);
                     if (std.mem.findScalar(u8, argv0, '/') != null) {
+                        if (argv0.len > out_buffer.len)
+                            return error.NameTooLong;
                         @memcpy(out_buffer[0..argv0.len], argv0);
                         return argv0.len;
                     } else if (argv0.len != 0) {
