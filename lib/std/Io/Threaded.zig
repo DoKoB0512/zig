@@ -97,7 +97,7 @@ pub const Csprng = struct {
 };
 
 pub const Argv0 = switch (native_os) {
-    .openbsd, .haiku => struct {
+    .openbsd, .haiku, .linux => struct {
         value: ?[*:0]const u8,
 
         pub const empty: Argv0 = .{ .value = null };
@@ -8712,9 +8712,45 @@ fn processExecutablePath(userdata: ?*anyopaque, out_buffer: []u8) process.Execut
                 else => |e| return e,
             };
         },
-        .linux, .serenity => return Io.Dir.readLinkAbsolute(ioBasic(t), "/proc/self/exe", out_buffer) catch |err| switch (err) {
+        .serenity => return Io.Dir.readLinkAbsolute(ioBasic(t), "/proc/self/exe", out_buffer) catch |err| switch (err) {
             error.UnsupportedReparsePointType => unreachable, // Windows-only
             error.NetworkNotFound => unreachable, // Windows-only
+            else => |e| return e,
+        },
+        .linux => return Io.Dir.readLinkAbsolute(ioBasic(t), "/proc/self/exe", out_buffer) catch |err| switch (err) {
+            error.UnsupportedReparsePointType => unreachable, // Windows-only
+            error.NetworkNotFound => unreachable, // Windows-only
+            error.FileNotFound => {
+                if (builtin.link_libc) {
+                    return processExecutablePathFallback(t, out_buffer);
+                } else {
+                    // If we don't have /proc OR libc, we are not able to resolve symlinks on linux,
+                    // since realpath itself depends on /proc. The next best thing is to return paths
+                    // as-is, and command names as the first matching executable found in PATH
+                    const argv0 = std.mem.span(t.argv0.value orelse return error.OperationUnsupported);
+                    if (std.mem.findScalar(u8, argv0, '/') != null) {
+                        @memcpy(out_buffer[0..argv0.len], argv0);
+                        return argv0.len;
+                    } else if (argv0.len != 0) {
+                        t.scanEnviron();
+                        const PATH = t.environ.string.PATH orelse return error.FileNotFound;
+                        var it = std.mem.tokenizeScalar(u8, PATH, ':');
+                        const iob = ioBasic(t);
+
+                        while (it.next()) |dir| {
+                            const candidate = std.fmt.bufPrintSentinel(out_buffer, "{s}/{s}", .{ dir, argv0 }, 0) catch continue;
+                            const file = Io.Dir.cwd().openFile(iob, candidate, .{}) catch continue;
+                            defer file.close(iob);
+                            const stat = file.stat(iob) catch continue;
+
+                            if (stat.kind == .file and stat.permissions.toMode() & std.os.linux.S.IXUSR != 0) {
+                                return candidate.len;
+                            }
+                        }
+                    }
+                }
+                return error.FileNotFound;
+            },
             else => |e| return e,
         },
         .illumos => return Io.Dir.readLinkAbsolute(ioBasic(t), "/proc/self/path/a.out", out_buffer) catch |err| switch (err) {
@@ -8776,97 +8812,8 @@ fn processExecutablePath(userdata: ?*anyopaque, out_buffer: []u8) process.Execut
                 }
             }
         },
-        .openbsd, .haiku => {
-            // The best we can do on these operating systems is check based on
-            // the first process argument.
-            const argv0 = std.mem.span(t.argv0.value orelse return error.OperationUnsupported);
-            if (std.mem.findScalar(u8, argv0, '/') != null) {
-                // argv[0] is a path (relative or absolute): use realpath(3) directly
-                var resolved_buf: [std.c.PATH_MAX]u8 = undefined;
-                const syscall: Syscall = try .start();
-                while (true) {
-                    if (std.c.realpath(argv0, &resolved_buf)) |p| {
-                        assert(p == &resolved_buf);
-                        break syscall.finish();
-                    } else switch (@as(std.c.E, @enumFromInt(std.c._errno().*))) {
-                        .INTR => {
-                            try syscall.checkCancel();
-                            continue;
-                        },
-                        else => |e| {
-                            syscall.finish();
-                            switch (e) {
-                                .ACCES => return error.AccessDenied,
-                                .INVAL => |err| return errnoBug(err), // the pathname argument is a null pointer
-                                .IO => return error.InputOutput,
-                                .LOOP => return error.SymLinkLoop,
-                                .NAMETOOLONG => return error.NameTooLong,
-                                .NOENT => return error.FileNotFound,
-                                .NOTDIR => return error.NotDir,
-                                .NOMEM => |err| return errnoBug(err), // sufficient storage space is unavailable for allocation
-                                else => |err| return posix.unexpectedErrno(err),
-                            }
-                        },
-                    }
-                }
-                const resolved = std.mem.sliceTo(&resolved_buf, 0);
-                if (resolved.len > out_buffer.len)
-                    return error.NameTooLong;
-                @memcpy(out_buffer[0..resolved.len], resolved);
-                return resolved.len;
-            } else if (argv0.len != 0) {
-                // argv[0] is not empty (and not a path): search PATH
-                t.scanEnviron();
-                const PATH = t.environ.string.PATH orelse return error.FileNotFound;
-                var it = std.mem.tokenizeScalar(u8, PATH, ':');
-                it: while (it.next()) |dir| {
-                    var resolved_path_buf: [std.c.PATH_MAX]u8 = undefined;
-                    const resolved_path = std.fmt.bufPrintSentinel(&resolved_path_buf, "{s}/{s}", .{
-                        dir, argv0,
-                    }, 0) catch continue;
-
-                    var resolved_buf: [std.c.PATH_MAX]u8 = undefined;
-                    const syscall: Syscall = try .start();
-                    while (true) {
-                        if (std.c.realpath(resolved_path, &resolved_buf)) |p| {
-                            assert(p == &resolved_buf);
-                            break syscall.finish();
-                        } else switch (@as(std.c.E, @enumFromInt(std.c._errno().*))) {
-                            .INTR => {
-                                try syscall.checkCancel();
-                                continue;
-                            },
-                            .NAMETOOLONG => {
-                                syscall.finish();
-                                return error.NameTooLong;
-                            },
-                            .NOMEM => {
-                                syscall.finish();
-                                return error.SystemResources;
-                            },
-                            .IO => {
-                                syscall.finish();
-                                return error.InputOutput;
-                            },
-                            .ACCES, .LOOP, .NOENT, .NOTDIR => {
-                                syscall.finish();
-                                continue :it;
-                            },
-                            else => |err| {
-                                syscall.finish();
-                                return posix.unexpectedErrno(err);
-                            },
-                        }
-                    }
-                    const resolved = std.mem.sliceTo(&resolved_buf, 0);
-                    if (resolved.len > out_buffer.len)
-                        return error.NameTooLong;
-                    @memcpy(out_buffer[0..resolved.len], resolved);
-                    return resolved.len;
-                }
-            }
-            return error.FileNotFound;
-        },
+        // The best we can do on these operating systems is check based on the first process argument.
+        .openbsd, .haiku => return processExecutablePathFallback(t, out_buffer),
         .windows => {
             const w = windows;
             const image_path_unicode_string = &w.peb().ProcessParameters.ImagePathName;
@@ -8916,6 +8863,96 @@ fn processExecutablePath(userdata: ?*anyopaque, out_buffer: []u8) process.Execut
         },
         else => return error.OperationUnsupported,
     }
+}
+
+fn processExecutablePathFallback(t: *Threaded, out_buffer: []u8) process.ExecutablePathError!usize {
+    const argv0 = std.mem.span(t.argv0.value orelse return error.OperationUnsupported);
+    if (std.mem.findScalar(u8, argv0, '/') != null) {
+        // argv[0] is a path (relative or absolute): use realpath(3) directly
+        var resolved_buf: [std.c.PATH_MAX]u8 = undefined;
+        const syscall: Syscall = try .start();
+        while (true) {
+            if (std.c.realpath(argv0, &resolved_buf)) |p| {
+                assert(p == &resolved_buf);
+                break syscall.finish();
+            } else switch (@as(std.c.E, @enumFromInt(std.c._errno().*))) {
+                .INTR => {
+                    try syscall.checkCancel();
+                    continue;
+                },
+                else => |e| {
+                    syscall.finish();
+                    switch (e) {
+                        .ACCES => return error.AccessDenied,
+                        .INVAL => |err| return errnoBug(err), // the pathname argument is a null pointer
+                        .IO => return error.InputOutput,
+                        .LOOP => return error.SymLinkLoop,
+                        .NAMETOOLONG => return error.NameTooLong,
+                        .NOENT => return error.FileNotFound,
+                        .NOTDIR => return error.NotDir,
+                        .NOMEM => |err| return errnoBug(err), // sufficient storage space is unavailable for allocation
+                        else => |err| return posix.unexpectedErrno(err),
+                    }
+                },
+            }
+        }
+        const resolved = std.mem.sliceTo(&resolved_buf, 0);
+        if (resolved.len > out_buffer.len)
+            return error.NameTooLong;
+        @memcpy(out_buffer[0..resolved.len], resolved);
+        return resolved.len;
+    } else if (argv0.len != 0) {
+        // argv[0] is not empty (and not a path): search PATH
+        t.scanEnviron();
+        const PATH = t.environ.string.PATH orelse return error.FileNotFound;
+        var it = std.mem.tokenizeScalar(u8, PATH, ':');
+        it: while (it.next()) |dir| {
+            var resolved_path_buf: [std.c.PATH_MAX]u8 = undefined;
+            const resolved_path = std.fmt.bufPrintSentinel(&resolved_path_buf, "{s}/{s}", .{
+                dir, argv0,
+            }, 0) catch continue;
+
+            var resolved_buf: [std.c.PATH_MAX]u8 = undefined;
+            const syscall: Syscall = try .start();
+            while (true) {
+                if (std.c.realpath(resolved_path, &resolved_buf)) |p| {
+                    assert(p == &resolved_buf);
+                    break syscall.finish();
+                } else switch (@as(std.c.E, @enumFromInt(std.c._errno().*))) {
+                    .INTR => {
+                        try syscall.checkCancel();
+                        continue;
+                    },
+                    .NAMETOOLONG => {
+                        syscall.finish();
+                        return error.NameTooLong;
+                    },
+                    .NOMEM => {
+                        syscall.finish();
+                        return error.SystemResources;
+                    },
+                    .IO => {
+                        syscall.finish();
+                        return error.InputOutput;
+                    },
+                    .ACCES, .LOOP, .NOENT, .NOTDIR => {
+                        syscall.finish();
+                        continue :it;
+                    },
+                    else => |err| {
+                        syscall.finish();
+                        return posix.unexpectedErrno(err);
+                    },
+                }
+            }
+            const resolved = std.mem.sliceTo(&resolved_buf, 0);
+            if (resolved.len > out_buffer.len)
+                return error.NameTooLong;
+            @memcpy(out_buffer[0..resolved.len], resolved);
+            return resolved.len;
+        }
+    }
+    return error.FileNotFound;
 }
 
 fn fileWritePositional(
