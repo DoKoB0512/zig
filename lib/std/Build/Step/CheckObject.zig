@@ -13,7 +13,7 @@ const CheckObject = @This();
 const Allocator = mem.Allocator;
 const Step = std.Build.Step;
 
-pub const base_id: Step.Id = .check_object;
+pub const base_tag: Step.Tag = .check_object;
 
 step: Step,
 source: std.Build.LazyPath,
@@ -30,7 +30,7 @@ pub fn create(
     const check_object = gpa.create(CheckObject) catch @panic("OOM");
     check_object.* = .{
         .step = .init(.{
-            .id = base_id,
+            .tag = base_tag,
             .name = "CheckObject",
             .owner = owner,
             .makeFn = make,
