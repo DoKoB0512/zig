@@ -18,7 +18,7 @@ var failing_allocator_instance = FailingAllocator.init(base_allocator_instance.a
 var base_allocator_instance = std.heap.FixedBufferAllocator.init("");
 
 /// This should only be used in temporary test programs.
-pub const allocator = allocator_instance.allocator();
+pub const allocator = if (std.os_options.testing) |testing| testing.allocator else allocator_instance.allocator();
 pub var allocator_instance: std.heap.DebugAllocator(.{
     .stack_trace_frames = if (std.debug.sys_can_stack_trace) 10 else 0,
     .resize_stack_traces = true,
@@ -32,7 +32,7 @@ pub var allocator_instance: std.heap.DebugAllocator(.{
 };
 
 pub var io_instance: Io.Threaded = undefined;
-pub const io = if (builtin.is_test) io_instance.io() else @compileError("not testing");
+pub const io = if (builtin.is_test) (if (std.os_options.testing) |testing| testing.io else io_instance.io()) else @compileError("not testing");
 
 pub var environ: Environ = if (builtin.is_test) undefined else @compileError("not testing");
 
