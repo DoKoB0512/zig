@@ -403,7 +403,7 @@ pub fn resolve(options: Options) ResolveError!Config {
             break :b true;
         }
 
-        if (options.use_llvm == false) {
+        if (!use_llvm) {
             if (options.use_lld == true) return error.LldCannotIncrementallyLink;
             break :b false;
         }
