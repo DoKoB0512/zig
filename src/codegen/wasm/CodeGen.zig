@@ -1828,13 +1828,14 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
         .exp => cg.airUnaryFloatOp(inst, .exp),
         .exp2 => cg.airUnaryFloatOp(inst, .exp2),
         .log => cg.airUnaryFloatOp(inst, .log),
-        .log2 => cg.airUnaryFloatOp(inst, .log2),
-        .log10 => cg.airUnaryFloatOp(inst, .log10),
         .floor => cg.airUnaryFloatOp(inst, .floor),
         .ceil => cg.airUnaryFloatOp(inst, .ceil),
         .round => cg.airUnaryFloatOp(inst, .round),
         .trunc_float => cg.airUnaryFloatOp(inst, .trunc),
         .neg => cg.airUnaryFloatOp(inst, .neg),
+
+        .log2 => cg.airLogOp(inst, .log2),
+        .log10 => cg.airLogOp(inst, .log10),
 
         .abs => cg.airAbs(inst),
 
@@ -2883,6 +2884,32 @@ fn airAbs(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
             return cg.finishAir(inst, result, &.{ty_op.operand});
         },
         else => unreachable,
+    }
+}
+
+const LogOp = enum {
+    log2,
+    log10,
+
+    fn toFloatOp(op: LogOp) FloatOp {
+        return switch (op) {
+            .log2 => .log2,
+            .log10 => .log10,
+        };
+    }
+};
+
+fn airLogOp(cg: *CodeGen, inst: Air.Inst.Index, comptime op: LogOp) InnerError!void {
+    const ty_op = cg.air.instructions.items(.data)[@intFromEnum(inst)].ty_op;
+    const operand = try cg.resolveInst(ty_op.operand);
+    const ty = cg.typeOf(ty_op.operand);
+    const scalar_ty = ty.scalarType(cg.pt.zcu);
+
+    if (!scalar_ty.isRuntimeFloat()) {
+        return cg.fail("TODO implement log2/log10 int", .{});
+    } else {
+        const result = try cg.floatOp(comptime op.toFloatOp(), ty, &.{operand});
+        return cg.finishAir(inst, result, &.{ty_op.operand});
     }
 }
 

@@ -139,6 +139,8 @@ fn checkBody(air: Air, body: []const Air.Inst.Index, zcu: *Zcu) bool {
             .addrspace_cast,
             .c_va_arg,
             .c_va_copy,
+            .log2,
+            .log10,
             => {
                 if (!checkType(data.ty_op.ty.toType(), zcu)) return false;
                 if (!checkRef(data.ty_op.operand, zcu)) return false;
@@ -196,8 +198,6 @@ fn checkBody(air: Air, body: []const Air.Inst.Index, zcu: *Zcu) bool {
             .exp,
             .exp2,
             .log,
-            .log2,
-            .log10,
             .floor,
             .ceil,
             .round,
