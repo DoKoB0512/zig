@@ -10189,10 +10189,184 @@ pub const FuncGen = struct {
         const operand = try self.resolveInst(ty_op.operand);
         const operand_ty = self.typeOf(ty_op.operand);
         const scalar_ty = operand_ty.scalarType(self.ng.pt.zcu);
+        const return_ty = ty_op.ty.toType();
 
-        if (!scalar_ty.isRuntimeFloat()) {
-            return self.todo("TODO implement log2/log10 int", .{});
+        if (!scalar_ty.isRuntimeFloat()) switch (op) {
+            .log2 => return self.buildLog2Int(operand, operand_ty, return_ty),
+            .log10 => return self.buildLog10Int(operand, operand_ty, return_ty),
         } else return self.buildFloatOp(comptime op.toFloatOp(), .normal, operand_ty, 1, .{operand});
+    }
+
+    fn buildLog2Int(self: *FuncGen, operand: Builder.Value, operand_ty: Type, return_ty: Type) !Builder.Value {
+        const o = self.ng.object;
+        const pt = self.ng.pt;
+        const zcu = pt.zcu;
+        const scalar_ty = operand_ty.scalarType(zcu);
+        const return_scalar_ty = return_ty.scalarType(zcu);
+        const llvm_return_ty = try o.lowerType(pt, return_ty);
+        const llvm_return_scalar_ty = try o.lowerType(pt, return_scalar_ty);
+
+        const clz = try self.wip.callIntrinsic(
+            .normal,
+            .none,
+            .ctlz,
+            &.{try o.lowerType(pt, operand_ty)},
+            &.{ operand, .false },
+            "",
+        );
+
+        const conv = try self.wip.conv(
+            .unsigned,
+            clz,
+            llvm_return_ty,
+            "",
+        );
+
+        const scalar_lhs = try o.builder.intConst(llvm_return_scalar_ty, scalar_ty.bitSize(zcu) - 1);
+
+        const sub = try self.wip.bin(
+            .@"sub nuw",
+            if (operand_ty.isVector(zcu))
+                try o.builder.splatValue(llvm_return_ty, scalar_lhs)
+            else
+                scalar_lhs.toValue(),
+            conv,
+            "",
+        );
+
+        return sub;
+    }
+
+    fn buildLog10Int(self: *FuncGen, operand: Builder.Value, operand_ty: Type, return_ty: Type) !Builder.Value {
+        const o = self.ng.object;
+        const pt = self.ng.pt;
+        const zcu = pt.zcu;
+        const scalar_ty = operand_ty.scalarType(zcu);
+        const return_scalar_ty = return_ty.scalarType(zcu);
+        const llvm_return_ty = try o.lowerType(pt, return_ty);
+        const target = &zcu.root_mod.resolved_target.result;
+
+        // LLVM does not have an integer log10 intrinsic, so we always lower to a compiler_rt call.
+
+        const rt_param_scalar_bits = compilerRtIntBits(@intCast(scalar_ty.bitSize(zcu))) orelse {
+            return self.todo("log10 int operand type '{f}' is too big", .{scalar_ty.fmt(pt)});
+        };
+        const rt_return_scalar_bits = compilerRtIntBits(@intCast(return_scalar_ty.bitSize(zcu))) orelse {
+            return self.todo("log10 int return type '{f}' is too big", .{scalar_ty.fmt(pt)});
+        };
+
+        const llvm_rt_param_scalar_ty = try o.builder.intType(rt_param_scalar_bits);
+        const llvm_rt_return_scalar_ty = try o.builder.intType(rt_return_scalar_bits);
+        const rt_param_scalar_ty = try pt.intType(.unsigned, rt_param_scalar_bits);
+        const rt_return_scalar_ty = try pt.intType(.unsigned, rt_param_scalar_bits);
+
+        const fn_name = try o.builder.strtabStringFmt("__log10{s}i2", .{compilerRtIntAbbrev(rt_param_scalar_bits)});
+        const libc_fn = try self.getLibcFunction(
+            fn_name,
+            &.{llvm_rt_param_scalar_ty},
+            llvm_rt_return_scalar_ty,
+        );
+
+        const call = if (operand_ty.isVector(zcu)) call: {
+            const vector_len = operand_ty.vectorLen(zcu);
+
+            const llvm_rt_param_ty = try o.builder.vectorType(.normal, vector_len, llvm_rt_param_scalar_ty);
+            const llvm_rt_return_ty = try o.builder.vectorType(.normal, vector_len, llvm_rt_return_scalar_ty);
+
+            const extended_operand = try self.wip.conv(
+                .unsigned,
+                operand,
+                llvm_rt_param_ty,
+                "",
+            );
+
+            var result = try o.builder.poisonValue(llvm_rt_return_ty);
+            for (0..vector_len) |i| {
+                var attributes: Builder.FunctionAttributes.Wip = .{};
+                defer attributes.deinit(&o.builder);
+
+                if (ccAbiPromoteInt(.c, zcu, rt_param_scalar_ty)) |s| switch (s) {
+                    .signed => try attributes.addParamAttr(0, .signext, &o.builder),
+                    .unsigned => try attributes.addParamAttr(0, .zeroext, &o.builder),
+                };
+                if (ccAbiPromoteInt(.c, zcu, rt_return_scalar_ty)) |s| switch (s) {
+                    .signed => try attributes.addRetAttr(.signext, &o.builder),
+                    .unsigned => try attributes.addRetAttr(.zeroext, &o.builder),
+                };
+
+                const index_i32 = try o.builder.intValue(.i32, i);
+
+                var arg = try self.wip.extractElement(
+                    extended_operand,
+                    index_i32,
+                    "",
+                );
+
+                arg = if (rt_param_scalar_bits == 128 and (target.os.tag == .windows and target.cpu.arch == .x86_64)) b: {
+                    // On Windows x86-64, "ti" functions must use Vector(2, u64) instead of the standard
+                    // i128 calling convention to adhere to the ABI that LLVM expects compiler-rt to have.
+                    const windows_param_type = try o.builder.vectorType(.normal, 2, .i64);
+                    break :b try self.wip.cast(.bitcast, extended_operand, windows_param_type, "");
+                } else arg;
+
+                const result_elem = try self.wip.call(
+                    .normal,
+                    .ccc,
+                    try attributes.finish(&o.builder),
+                    libc_fn.typeOf(&o.builder),
+                    libc_fn.toValue(&o.builder),
+                    &.{arg},
+                    "",
+                );
+
+                result = try self.wip.insertElement(result, result_elem, index_i32, "");
+            }
+
+            break :call result;
+        } else call: {
+            var extended_operand = try self.wip.conv(
+                .unsigned,
+                operand,
+                llvm_rt_param_scalar_ty,
+                "",
+            );
+
+            extended_operand = if (rt_param_scalar_bits == 128 and (target.os.tag == .windows and target.cpu.arch == .x86_64)) b: {
+                // On Windows x86-64, "ti" functions must use Vector(2, u64) instead of the standard
+                // i128 calling convention to adhere to the ABI that LLVM expects compiler-rt to have.
+                const windows_param_type = try o.builder.vectorType(.normal, 2, .i64);
+                break :b try self.wip.cast(.bitcast, extended_operand, windows_param_type, "");
+            } else extended_operand;
+
+            var attributes: Builder.FunctionAttributes.Wip = .{};
+            defer attributes.deinit(&o.builder);
+
+            if (ccAbiPromoteInt(.c, zcu, rt_param_scalar_ty)) |s| switch (s) {
+                .signed => try attributes.addParamAttr(0, .signext, &o.builder),
+                .unsigned => try attributes.addParamAttr(0, .zeroext, &o.builder),
+            };
+            if (ccAbiPromoteInt(.c, zcu, rt_return_scalar_ty)) |s| switch (s) {
+                .signed => try attributes.addRetAttr(.signext, &o.builder),
+                .unsigned => try attributes.addRetAttr(.zeroext, &o.builder),
+            };
+
+            break :call try self.wip.call(
+                .normal,
+                .ccc,
+                try attributes.finish(&o.builder),
+                libc_fn.typeOf(&o.builder),
+                libc_fn.toValue(&o.builder),
+                &.{extended_operand},
+                "",
+            );
+        };
+
+        return self.wip.conv(
+            .unsigned,
+            call,
+            llvm_return_ty,
+            "",
+        );
     }
 
     fn airNeg(self: *FuncGen, inst: Air.Inst.Index, fast: Builder.FastMathKind) !Builder.Value {
