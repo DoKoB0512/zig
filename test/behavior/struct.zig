@@ -2304,3 +2304,12 @@ test "struct queries typeinfo of struct containing pointer back to first struct"
     };
     _ = @as(static.A, undefined);
 }
+
+test "struct field referencing comptime var isn't comptime" {
+    comptime var v: u8 = 0;
+    const s = .{ .v = &v };
+    // field isn't comptime but struct is still comptime-known
+    comptime assert(!@typeInfo(@TypeOf(s)).@"struct".fields[0].is_comptime);
+    v = 1;
+    comptime assert(s.v.* == 1);
+}
