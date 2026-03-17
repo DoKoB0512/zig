@@ -52,6 +52,7 @@ comptime {
     }
     if (builtin.target.isMuslLibC() or builtin.target.isWasiLibC()) {
         symbol(&swab, "swab");
+        symbol(&confstr, "confstr");
     }
     if (builtin.target.isWasiLibC()) {
         symbol(&closeWasi, "close");
@@ -254,6 +255,35 @@ fn closeWasi(fd: std.c.fd_t) callconv(.c) c_int {
         else => |e| {
             std.c._errno().* = @intFromEnum(e);
             return -1;
+        },
+    }
+}
+
+const ConfStr = enum(c_int) {
+    Path = 0,
+    V6WidthRestrictedEnvs = 1,
+    V7WidthRestrictedEnvs = 5,
+    V6Ilp32Off32Cflags = 1116,
+    V7ThreadsLdFlags = 1151,
+};
+
+fn confstr(name: c_int, buf: ?[*]c_char, len: usize) callconv(.c) usize {
+    switch (name) {
+        @intFromEnum(ConfStr.Path) => {
+            const path: []const c_char = @ptrCast("/bin:/usr/bin");
+            if (buf) |bufp| {
+                const n = @min(len -| 1, path.len);
+                @memcpy(bufp, path[0..n]);
+                if (len > 0) bufp[n] = 0;
+            }
+            return path.len + 1;
+        },
+        @intFromEnum(ConfStr.V6WidthRestrictedEnvs)...@intFromEnum(ConfStr.V7WidthRestrictedEnvs),
+        @intFromEnum(ConfStr.V6Ilp32Off32Cflags)...@intFromEnum(ConfStr.V7ThreadsLdFlags),
+        => return 0,
+        else => {
+            std.c._errno().* = @intFromEnum(std.c.E.INVAL);
+            return 0;
         },
     }
 }
