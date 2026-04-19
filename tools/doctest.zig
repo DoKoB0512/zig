@@ -642,6 +642,7 @@ fn tokenizeAndPrint(arena: Allocator, out: *Writer, raw_src: []const u8) !void {
             .keyword_and,
             .keyword_asm,
             .keyword_break,
+            .keyword_bitpack,
             .keyword_catch,
             .keyword_comptime,
             .keyword_const,
@@ -1510,7 +1511,7 @@ test "printShell" {
         // intentional space after "--build-option1 \"
         const shell_out =
             \\$ zig build test.zig \
-            \\ --build-option1 \ 
+            \\ --build-option1 \
             \\ --build-option2
             \\$ ./test
         ;

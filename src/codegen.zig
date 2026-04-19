@@ -645,7 +645,7 @@ pub fn generateSymbol(
                 }
             }
         },
-        .bitpack => |bitpack| try generateSymbol(bin_file, pt, src_loc, .fromInterned(bitpack.backing_int_val), w, reloc_parent),
+        .@"bitpack" => |@"bitpack"| try generateSymbol(bin_file, pt, src_loc, .fromInterned(@"bitpack".backing_int_val), w, reloc_parent),
         .memoized_call => unreachable,
     }
 }
@@ -1094,8 +1094,8 @@ pub fn lowerValue(pt: Zcu.PerThread, val: Value, target: *const std.Target) Allo
             );
         },
         .@"struct", .@"union" => if (ty.containerLayout(zcu) == .@"packed") {
-            const bitpack = ip.indexToKey(val.toIntern()).bitpack;
-            return lowerValue(pt, .fromInterned(bitpack.backing_int_val), target);
+            const @"bitpack" = ip.indexToKey(val.toIntern()).@"bitpack";
+            return lowerValue(pt, .fromInterned(@"bitpack".backing_int_val), target);
         },
         .error_set => {
             const err_name = ip.indexToKey(val.toIntern()).err.name;

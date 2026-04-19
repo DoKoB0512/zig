@@ -117,6 +117,7 @@ pub fn fileSourceHtml(
             .keyword_and,
             .keyword_asm,
             .keyword_break,
+            .keyword_bitpack,
             .keyword_catch,
             .keyword_comptime,
             .keyword_const,
