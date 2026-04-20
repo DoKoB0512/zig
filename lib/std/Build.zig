@@ -48,6 +48,8 @@ dest_dir: ?[]const u8,
 lib_dir: []const u8,
 exe_dir: []const u8,
 h_dir: []const u8,
+data_dir: []const u8,
+doc_dir: []const u8,
 install_path: []const u8,
 sysroot: ?[]const u8 = null,
 search_prefixes: ArrayList([]const u8),
@@ -256,6 +258,8 @@ pub const DirList = struct {
     lib_dir: ?[]const u8 = null,
     exe_dir: ?[]const u8 = null,
     include_dir: ?[]const u8 = null,
+    data_dir: ?[]const u8 = null,
+    doc_dir: ?[]const u8 = null,
 };
 
 pub fn create(
@@ -290,6 +294,8 @@ pub fn create(
         .lib_dir = undefined,
         .exe_dir = undefined,
         .h_dir = undefined,
+        .data_dir = undefined,
+        .doc_dir = undefined,
         .dest_dir = graph.environ_map.get("DESTDIR"),
         .install_tls = .{
             .step = .init(.{
@@ -385,6 +391,8 @@ fn createChildOnly(
         .lib_dir = parent.lib_dir,
         .exe_dir = parent.exe_dir,
         .h_dir = parent.h_dir,
+        .data_dir = parent.data_dir,
+        .doc_dir = parent.doc_dir,
         .install_path = parent.install_path,
         .sysroot = parent.sysroot,
         .search_prefixes = parent.search_prefixes,
@@ -734,6 +742,8 @@ pub fn resolveInstallPrefix(b: *Build, install_prefix: ?[]const u8, dir_list: Di
     var lib_list = [_][]const u8{ b.install_path, "lib" };
     var exe_list = [_][]const u8{ b.install_path, "bin" };
     var h_list = [_][]const u8{ b.install_path, "include" };
+    var data_list = [_][]const u8{ b.install_path, "share" };
+    var doc_list = [_][]const u8{ b.install_path, "doc" };
 
     if (dir_list.lib_dir) |dir| {
         if (fs.path.isAbsolute(dir)) lib_list[0] = b.dest_dir orelse "";
@@ -750,9 +760,21 @@ pub fn resolveInstallPrefix(b: *Build, install_prefix: ?[]const u8, dir_list: Di
         h_list[1] = dir;
     }
 
+    if (dir_list.data_dir) |dir| {
+        if (fs.path.isAbsolute(dir)) data_list[0] = b.dest_dir orelse "";
+        data_list[1] = dir;
+    }
+
+    if (dir_list.doc_dir) |dir| {
+        if (fs.path.isAbsolute(dir)) doc_list[0] = b.dest_dir orelse "";
+        doc_list[1] = dir;
+    }
+
     b.lib_dir = b.pathJoin(&lib_list);
     b.exe_dir = b.pathJoin(&exe_list);
     b.h_dir = b.pathJoin(&h_list);
+    b.data_dir = b.pathJoin(&data_list);
+    b.doc_dir = b.pathJoin(&doc_list);
 }
 
 /// Create a set of key-value pairs that can be converted into a Zig source
@@ -1687,6 +1709,16 @@ pub fn installLibFile(b: *Build, src_path: []const u8, dest_rel_path: []const u8
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.path(src_path), .lib, dest_rel_path).step);
 }
 
+///`dest_rel_path` is relative to lib path
+pub fn installDataFile(b: *Build, src_path: []const u8, dest_rel_path: []const u8) void {
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.path(src_path), .data, dest_rel_path).step);
+}
+
+///`dest_rel_path` is relative to lib path
+pub fn installDocFile(b: *Build, src_path: []const u8, dest_rel_path: []const u8) void {
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.path(src_path), .doc, dest_rel_path).step);
+}
+
 pub fn addObjCopy(b: *Build, source: LazyPath, options: Step.ObjCopy.Options) *Step.ObjCopy {
     return Step.ObjCopy.create(b, source, options);
 }
@@ -1709,6 +1741,16 @@ pub fn addInstallLibFile(b: *Build, source: LazyPath, dest_rel_path: []const u8)
 /// `dest_rel_path` is relative to header path
 pub fn addInstallHeaderFile(b: *Build, source: LazyPath, dest_rel_path: []const u8) *Step.InstallFile {
     return b.addInstallFileWithDir(source, .header, dest_rel_path);
+}
+
+/// `dest_rel_path` is relative to lib path
+pub fn addInstallDataFile(b: *Build, source: LazyPath, dest_rel_path: []const u8) *Step.InstallFile {
+    return b.addInstallFileWithDir(source, .data, dest_rel_path);
+}
+
+/// `dest_rel_path` is relative to lib path
+pub fn addInstallDocFile(b: *Build, source: LazyPath, dest_rel_path: []const u8) *Step.InstallFile {
+    return b.addInstallFileWithDir(source, .doc, dest_rel_path);
 }
 
 pub fn addInstallFileWithDir(
@@ -1929,6 +1971,8 @@ pub fn getInstallPath(b: *Build, dir: InstallDir, dest_rel_path: []const u8) []c
         .bin => b.exe_dir,
         .lib => b.lib_dir,
         .header => b.h_dir,
+        .data => b.data_dir,
+        .doc => b.doc_dir,
         .custom => |p| b.pathJoin(&.{ b.install_path, p }),
     };
     return b.pathResolve(&.{ base_dir, dest_rel_path });
@@ -2666,6 +2710,8 @@ pub const InstallDir = union(enum) {
     lib: void,
     bin: void,
     header: void,
+    data: void,
+    doc: void,
     /// A path relative to the prefix
     custom: []const u8,
 
