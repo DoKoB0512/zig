@@ -1,5 +1,9 @@
-comptime { _ = @min(1); }
-comptime { _ = @max(1); }
+comptime {
+    _ = @min(1);
+}
+comptime {
+    _ = @max(1);
+}
 
 // error
 //

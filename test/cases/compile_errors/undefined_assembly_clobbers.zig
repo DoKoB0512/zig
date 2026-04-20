@@ -1,5 +1,5 @@
 export fn foo() void {
-    asm volatile("" ::: undefined);
+    asm volatile ("" ::: undefined);
 }
 
 // error

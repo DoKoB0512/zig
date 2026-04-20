@@ -265,7 +265,7 @@ pub const Symbol = struct {
     sym_index: u32,
 };
 
-pub const VType = packed struct(u8) {
+pub const VType = bitpack struct(u8) {
     vlmul: VlMul,
     vsew: VSew,
     vta: bool,
