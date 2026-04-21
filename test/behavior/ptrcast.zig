@@ -278,7 +278,7 @@ test "@ptrCast undefined value at comptime" {
     }
 }
 
-test "comptime @ptrCast with packed struct leaves value unmodified" {
+test "comptime @ptrCast with bitpack struct leaves value unmodified" {
     const S = bitpack struct { three: u3 };
     const st: S = .{ .three = 6 };
     try expect(st.three == 6);

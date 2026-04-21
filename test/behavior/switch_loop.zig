@@ -510,7 +510,7 @@ test "switch loop for error handling" {
     try comptime S.doTheTest();
 }
 
-test "switch loop with packed structs" {
+test "switch loop with bitpack structs" {
     const P = bitpack struct {
         a: u7,
         b: u20,
@@ -527,7 +527,7 @@ test "switch loop with packed structs" {
     try comptime P.doTheTest(.{ .a = 5, .b = 0 });
 }
 
-test "switch loop with packed unions" {
+test "switch loop with bitpack unions" {
     const P = bitpack union {
         a: u7,
         b: i7,
@@ -544,7 +544,7 @@ test "switch loop with packed unions" {
     try comptime P.doTheTest(.{ .a = 5 });
 }
 
-test "switch loop with packed unions with OPV" {
+test "switch loop with bitpack unions with OPV" {
     const P = bitpack union {
         a: u0,
         b: i0,

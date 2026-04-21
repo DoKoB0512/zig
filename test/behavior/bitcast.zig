@@ -158,7 +158,7 @@ test "bitcast generates a temporary value" {
     try expect(y == x);
 }
 
-test "@bitCast packed structs at runtime and comptime" {
+test "@bitCast bitpack structs at runtime and comptime" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest; // TODO
@@ -218,7 +218,7 @@ test "@bitCast extern structs at runtime and comptime" {
     try comptime S.doTheTest();
 }
 
-test "bitcast packed struct to integer and back" {
+test "bitcast bitpack struct to integer and back" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest; // TODO
@@ -257,7 +257,7 @@ test "implicit cast to error union by returning" {
     try comptime S.entry();
 }
 
-test "bitcast packed struct literal to byte" {
+test "bitcast bitpack struct literal to byte" {
     const Foo = bitpack struct {
         value: u8,
     };
@@ -292,7 +292,7 @@ test "triple level result location with bitcast sandwich passed as tuple element
     try S.foo(.{@as(f64, @as(f32, @bitCast(@as(u32, 0x414570A4))))});
 }
 
-test "@bitCast packed struct of floats" {
+test "@bitCast bitpack struct of floats" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_c) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest;
@@ -329,7 +329,7 @@ test "@bitCast packed struct of floats" {
     try comptime S.doTheTest();
 }
 
-test "comptime @bitCast packed struct to int and back" {
+test "comptime @bitCast bitpack struct to int and back" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_c) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest;
@@ -485,7 +485,7 @@ test "bitcast nan float does not modify signaling bit" {
     try expectEqual(snan_u128, bitCastWrapper128(snan_f128_var));
 }
 
-test "@bitCast of packed struct of bools all true" {
+test "@bitCast of bitpack struct of bools all true" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest; // TODO
     if (builtin.zig_backend == .stage2_c) return error.SkipZigTest; // TODO
@@ -506,7 +506,7 @@ test "@bitCast of packed struct of bools all true" {
     try expect(@as(u8, @as(u4, @bitCast(p))) == 15);
 }
 
-test "@bitCast of packed struct of bools all false" {
+test "@bitCast of bitpack struct of bools all false" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest; // TODO
     if (builtin.zig_backend == .stage2_c) return error.SkipZigTest; // TODO

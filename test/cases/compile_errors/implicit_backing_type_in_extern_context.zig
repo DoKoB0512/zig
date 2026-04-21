@@ -1,5 +1,5 @@
-const PackedStruct = bitpack struct { x: u32 };
-const PackedUnion = bitpack union { x: u32 };
+const BitpackStruct = bitpack struct { x: u32 };
+const BitpackUnion = bitpack union { x: u32 };
 
 /// This enum has 256 fields, so `u8` will be its inferred tag type.
 const Enum = enum {
@@ -23,8 +23,8 @@ const Enum = enum {
     // zig fmt: on
 };
 
-const Extern0 = extern struct { val: PackedStruct };
-const Extern1 = extern struct { val: PackedUnion };
+const Extern0 = extern struct { val: BitpackStruct };
+const Extern1 = extern struct { val: BitpackUnion };
 const Extern2 = extern struct { val: Enum };
 
 comptime {

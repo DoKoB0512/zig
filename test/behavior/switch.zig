@@ -1326,7 +1326,7 @@ test "single range switch prong capture" {
     try comptime S.doTheTest(2);
 }
 
-test "switch on packed struct" {
+test "switch on bitpack struct" {
     const P = bitpack struct {
         a: u1,
         b: u1,
@@ -1356,7 +1356,7 @@ test "switch on packed struct" {
     try comptime P.doTheTest(.{ .a = 0, .b = 1 });
 }
 
-test "switch on packed union" {
+test "switch on bitpack union" {
     const P = bitpack union(u2) {
         a: u2,
         b: i2,
@@ -1403,7 +1403,7 @@ test "switch on packed union" {
     try comptime P.doTheTest(.{ .a = 1 });
 }
 
-test "switch on nested packed containers" {
+test "switch on nested bitpack containers" {
     const P = bitpack struct {
         iu: u17,
         is: i31,
