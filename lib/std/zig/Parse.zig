@@ -2495,9 +2495,13 @@ fn parsePrimaryTypeExpr(p: *Parse) !?Node.Index {
 
         .keyword_bitpack,
         .keyword_extern,
-        .keyword_packed,
         => {
             p.tok_i += 1;
+            return try p.parseContainerDeclAuto();
+        },
+
+        .keyword_packed => {
+            _ = try p.expectToken(.keyword_bitpack);
             return try p.parseContainerDeclAuto();
         },
 
