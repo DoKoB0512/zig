@@ -1133,7 +1133,7 @@ test "zig fmt: empty enum decls" {
         \\const A = enum {};
         \\const B = enum(u32) {};
         \\const C = extern enum(c_int) {};
-        \\const D = packed enum(u8) {};
+        \\const D = bitpack enum(u8) {};
         \\
     );
 }
@@ -1144,7 +1144,7 @@ test "zig fmt: empty union decls" {
         \\const B = union(enum) {};
         \\const C = union(Foo) {};
         \\const D = extern union {};
-        \\const E = packed union {};
+        \\const E = bitpack union {};
         \\
     );
 }
@@ -3212,14 +3212,14 @@ test "zig fmt: struct declaration" {
         \\    }
         \\};
         \\
-        \\const Ps = packed struct {
+        \\const Ps = bitpack struct {
         \\    a: u8,
         \\    b: u8,
         \\
         \\    c: u8,
         \\};
         \\
-        \\const Ps = packed struct(u32) {
+        \\const Ps = bitpack struct(u32) {
         \\    a: u1,
         \\    b: u2,
         \\
@@ -3255,7 +3255,7 @@ test "zig fmt: enum declaration" {
         \\    SomethingThird,
         \\};
         \\
-        \\const Ep = packed enum {
+        \\const Ep = bitpack enum {
         \\    Ok,
         \\    SomethingElse,
         \\    SomethingThird,
@@ -5075,7 +5075,7 @@ test "zig fmt: space after top level doc comment" {
 
 test "zig fmt: remove trailing whitespace after container doc comment" {
     try testTransform(
-        \\//! top level doc comment 
+        \\//! top level doc comment
         \\
     ,
         \\//! top level doc comment
@@ -5085,7 +5085,7 @@ test "zig fmt: remove trailing whitespace after container doc comment" {
 
 test "zig fmt: remove trailing whitespace after doc comment" {
     try testTransform(
-        \\/// doc comment 
+        \\/// doc comment
         \\a = 0,
         \\
     ,
@@ -7221,8 +7221,8 @@ test "recovery: eof in c pointer" {
 
 test "matching whitespace on minus op" {
     try testError(
-        \\ _ = 2 -1, 
-        \\ _ = 2- 1, 
+        \\ _ = 2 -1,
+        \\ _ = 2- 1,
         \\ _ = 2-
         \\     2,
         \\ _ = 2
@@ -7239,7 +7239,7 @@ test "matching whitespace on minus op" {
         \\ _ = -1,
         \\ _ = 2 - -1,
         \\ _ = 2 - 1,
-        \\ _ = 2-1, 
+        \\ _ = 2-1,
         \\ _ = 2 -
         \\1,
         \\ _ = 2
@@ -7250,8 +7250,8 @@ test "matching whitespace on minus op" {
 test "ampersand" {
     try testError(
         \\ _ = bar && foo,
-        \\ _ = bar&&foo, 
-        \\ _ = bar& & foo, 
+        \\ _ = bar&&foo,
+        \\ _ = bar& & foo,
         \\ _ = bar& &foo,
     , &.{
         .invalid_ampersand_ampersand,
@@ -7261,9 +7261,9 @@ test "ampersand" {
     });
 
     try testError(
-        \\ _ = bar & &foo, 
-        \\ _ = bar & &&foo, 
-        \\ _ = &&foo, 
+        \\ _ = bar & &foo,
+        \\ _ = bar & &&foo,
+        \\ _ = &&foo,
     , &.{});
 }
 
