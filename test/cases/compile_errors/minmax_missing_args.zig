@@ -7,5 +7,5 @@ comptime {
 
 // error
 //
-// :1:16: error: expected at least 2 arguments, found 1
-// :2:16: error: expected at least 2 arguments, found 1
+// :2:9: error: expected at least 2 arguments, found 1
+// :5:9: error: expected at least 2 arguments, found 1

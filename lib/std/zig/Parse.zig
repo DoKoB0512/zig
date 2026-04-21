@@ -2436,7 +2436,7 @@ fn parseSuffixExpr(p: *Parse) !?Node.Index {
 ///      / KEYWORD_unreachable
 ///      / STRINGLITERAL
 ///
-/// ContainerDecl <- (KEYWORD_extern / KEYWORD_packed)? ContainerDeclAuto
+/// ContainerDecl <- (KEYWORD_bitpack / KEYWORD_extern)? ContainerDeclAuto
 ///
 /// ContainerDeclAuto <- ContainerDeclType LBRACE ContainerMembers RBRACE
 ///

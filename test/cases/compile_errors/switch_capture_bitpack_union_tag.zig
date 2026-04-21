@@ -12,4 +12,4 @@ export fn foo(p: P) void {
 
 // error
 //
-// :8:30: error: cannot capture tag of packed union
+// :8:30: error: cannot capture tag of bitpack union

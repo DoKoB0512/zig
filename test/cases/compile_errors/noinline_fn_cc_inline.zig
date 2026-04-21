@@ -1,4 +1,4 @@
-noinline inline fn foo() void {}
+noinline fn foo() callconv(.@"inline") void {}
 
 comptime {
     _ = foo;

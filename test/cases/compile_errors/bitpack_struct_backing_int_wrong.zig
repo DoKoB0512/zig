@@ -44,14 +44,14 @@ export fn entry7() void {
 
 // error
 //
-// :2:24: error: backing integer bit width does not match total bit width of fields
-// :2:31: note: backing integer 'u32' has bit width '32'
-// :2:24: note: struct fields have total bit width '29'
-// :9:24: error: backing integer bit width does not match total bit width of fields
-// :9:31: note: backing integer 'i31' has bit width '31'
-// :9:24: note: struct fields have total bit width '32'
-// :17:31: error: expected backing integer type, found 'void'
-// :23:31: error: expected backing integer type, found 'void'
-// :27:31: error: expected backing integer type, found 'noreturn'
-// :31:31: error: expected backing integer type, found 'f64'
-// :38:31: error: expected backing integer type, found '*u32'
+// :2:25: error: backing integer bit width does not match total bit width of fields
+// :2:32: note: backing integer 'u32' has bit width '32'
+// :2:25: note: struct fields have total bit width '29'
+// :9:25: error: backing integer bit width does not match total bit width of fields
+// :9:32: note: backing integer 'i31' has bit width '31'
+// :9:25: note: struct fields have total bit width '32'
+// :17:32: error: expected backing integer type, found 'void'
+// :23:32: error: expected backing integer type, found 'void'
+// :27:32: error: expected backing integer type, found 'noreturn'
+// :31:32: error: expected backing integer type, found 'f64'
+// :38:32: error: expected backing integer type, found '*u32'

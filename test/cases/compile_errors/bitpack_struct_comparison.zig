@@ -24,10 +24,10 @@ const Foo = bitpack struct {
 // error
 //
 // :5:11: error: operator > not allowed for type 'tmp.Foo'
-// :19:20: note: struct declared here
+// :19:21: note: struct declared here
 // :9:11: error: operator < not allowed for type 'tmp.Foo'
-// :19:20: note: struct declared here
+// :19:21: note: struct declared here
 // :13:11: error: operator >= not allowed for type 'tmp.Foo'
-// :19:20: note: struct declared here
+// :19:21: note: struct declared here
 // :16:11: error: operator <= not allowed for type 'tmp.Foo'
-// :19:20: note: struct declared here
+// :19:21: note: struct declared here
