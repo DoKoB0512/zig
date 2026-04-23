@@ -1,4 +1,4 @@
-//! Based on wrapping a stateless Zig Allocator implementation, appropriate for:
+//! Based on wrapping a Zig Allocator implementation, appropriate for:
 //! - ReleaseFast and ReleaseSmall optimization modes, with multi-threading
 //!   enabled.
 //! - WebAssembly or Linux in single-threaded release modes.
@@ -39,12 +39,23 @@ comptime {
     }
 }
 
-const no_context: *anyopaque = undefined;
-const no_ra: usize = undefined;
-const vtable = switch (builtin.cpu.arch) {
-    .wasm32, .wasm64 => std.heap.WasmAllocator.vtable,
-    else => if (builtin.single_threaded) std.heap.BrkAllocator.vtable else std.heap.SmpAllocator.vtable,
+var safe_allocator: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{
+    .canary = 0x8c8034b6477f2cb2,
+});
+const use_safe_allocator = switch (builtin.mode) {
+    .Debug, .ReleaseSafe => true,
+    .ReleaseFast, .ReleaseSmall => false,
 };
+const gpa = if (use_safe_allocator) safe_allocator.allocator() else switch (builtin.cpu.arch) {
+    .wasm32, .wasm64 => std.heap.wasm_allocator,
+    else => if (builtin.single_threaded) std.heap.brk_allocator else std.heap.smp_allocator,
+};
+
+/// Inline to propogate return address
+inline fn ra() usize {
+    if (!use_safe_allocator) return undefined;
+    return @returnAddress();
+}
 
 /// Needed because libc memory allocators don't provide old alignment and size
 /// which are required by Zig memory allocators.
@@ -89,7 +100,7 @@ const Header = packed struct(u64) {
 fn malloc(n: usize) callconv(.c) ?[*]align(alignment_bytes) u8 {
     const size = std.math.cast(Header.Size, n) orelse return nomem();
     const ptr: [*]align(alignment_bytes) u8 = @alignCast(
-        vtable.alloc(no_context, n + alignment_bytes, alignment, no_ra) orelse return nomem(),
+        gpa.rawAlloc(n + alignment_bytes, alignment, ra()) orelse return nomem(),
     );
     const base = ptr + alignment_bytes;
     return Header.set(base, alignment, size);
@@ -105,7 +116,7 @@ fn aligned_alloc_inner(alloc_alignment: usize, n: usize) ?[*]align(alignment_byt
     const max_align = alignment.max(.fromByteUnits(alloc_alignment));
     const max_align_bytes = max_align.toByteUnits();
     const ptr: [*]align(alignment_bytes) u8 = @alignCast(
-        vtable.alloc(no_context, n + max_align_bytes, max_align, no_ra) orelse return null,
+        gpa.rawAlloc(n + max_align_bytes, max_align, ra()) orelse return null,
     );
     const base: [*]align(alignment_bytes) u8 = @alignCast(ptr + max_align_bytes);
     return Header.set(base, max_align, size);
@@ -131,21 +142,20 @@ fn realloc(opt_old_base: ?[*]align(alignment_bytes) u8, n: usize) callconv(.c) ?
     const old_alignment_bytes = old_alignment.toByteUnits();
     const old_ptr = old_base - old_alignment_bytes;
     const old_slice = old_ptr[0 .. old_size + old_alignment_bytes];
-    const new_base: [*]align(alignment_bytes) u8 = if (vtable.remap(
-        no_context,
+    const new_base: [*]align(alignment_bytes) u8 = if (gpa.rawRemap(
         old_slice,
         old_alignment,
         n + old_alignment_bytes,
-        no_ra,
+        ra(),
     )) |new_ptr| @alignCast(new_ptr + old_alignment_bytes) else b: {
         const new_ptr: [*]align(alignment_bytes) u8 = @alignCast(
-            vtable.alloc(no_context, n + old_alignment_bytes, old_alignment, no_ra) orelse
+            gpa.rawAlloc(n + old_alignment_bytes, old_alignment, ra()) orelse
                 return nomem(),
         );
         const new_base: [*]align(alignment_bytes) u8 = @alignCast(new_ptr + old_alignment_bytes);
         const copy_len = @min(new_size, old_size);
         @memcpy(new_base[0..copy_len], old_base[0..copy_len]);
-        vtable.free(no_context, old_slice, old_alignment, no_ra);
+        gpa.rawFree(old_slice, old_alignment, ra());
         break :b new_base;
     };
     return Header.set(new_base, old_alignment, new_size);
@@ -164,7 +174,7 @@ fn free(opt_old_base: ?[*]align(alignment_bytes) u8) callconv(.c) void {
     const old_alignment_bytes = old_alignment.toByteUnits();
     const old_ptr = old_base - old_alignment_bytes;
     const old_slice = old_ptr[0 .. old_size + old_alignment_bytes];
-    vtable.free(no_context, old_slice, old_alignment, no_ra);
+    gpa.rawFree(old_slice, old_alignment, ra());
 }
 
 fn malloc_usable_size(opt_old_base: ?[*]align(alignment_bytes) u8) callconv(.c) usize {

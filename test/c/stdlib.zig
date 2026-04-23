@@ -373,6 +373,78 @@ test "bsearch" {
     }
 }
 
+fn checkMallocResult(
+    ptr: ?*anyopaque,
+    len: usize,
+    alignment: std.mem.Alignment,
+    calloc: bool,
+) !*anyopaque {
+    const memory = @as([*]u8, @ptrCast(ptr orelse return error.OutOfMemory))[0..len];
+    try std.testing.expect(alignment.check(@intFromPtr(memory.ptr)));
+    if (calloc) for (memory) |b| try std.testing.expectEqual(0, b);
+    @memset(memory, 0xff); // Check that the memory is writeable
+    return memory.ptr;
+}
+
+test "malloc" {
+    for (1..@alignOf(c.max_align_t) + 1) |n| {
+        c.free(try checkMallocResult(
+            c.malloc(n),
+            n,
+            @enumFromInt(std.math.log2_int(usize, @max(1, n))),
+            false,
+        ));
+    }
+    for ([_]usize{ 1 << 5, 1 << 10, 1 << 15, 50, 500, 5000, 50000 }) |n| {
+        c.free(try checkMallocResult(
+            c.malloc(n),
+            n,
+            .of(c.max_align_t),
+            false,
+        ));
+    }
+}
+
+test "calloc" {
+    for (1..@alignOf(c.max_align_t) + 1) |n| {
+        c.free(try checkMallocResult(
+            c.calloc(n, 1),
+            n,
+            @enumFromInt(std.math.log2_int(usize, @max(1, n))),
+            true,
+        ));
+    }
+    for ([_]usize{ 1 << 5, 1 << 10, 1 << 15, 50, 500, 5000, 50000 }) |n| {
+        c.free(try checkMallocResult(
+            c.calloc(n, 2),
+            n * 2,
+            .of(c.max_align_t),
+            true,
+        ));
+    }
+}
+
+test "free" {
+    c.free(null);
+    // other testing of free is in other malloc tests
+}
+
+test "realloc" {
+    var ptr = try checkMallocResult(
+        c.realloc(null, 1234),
+        1234,
+        .of(c.max_align_t),
+        false,
+    );
+    ptr = try checkMallocResult(
+        c.realloc(ptr, 5678),
+        5678,
+        .of(c.max_align_t),
+        false,
+    );
+    c.free(ptr);
+}
+
 test {
     _ = @import("stdlib/drand48.zig");
 }
